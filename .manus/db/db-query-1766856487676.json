@@ -1,0 +1,36 @@
+{
+  "query": "SHOW CREATE TABLE products",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 1bm1SSQvxoeV96i.e0ce75d5b247 --database FfSXUTcCPTtmZNaGPfqG6W --execute SHOW CREATE TABLE products",
+  "rows": [
+    {
+      "Table": "products",
+      "Create Table": "CREATE TABLE `products` ("
+    }
+  ],
+  "messages": [
+    "  `id` int(11) NOT NULL AUTO_INCREMENT,",
+    "  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `description` text COLLATE utf8mb4_unicode_ci DEFAULT NULL,",
+    "  `categoryId` int(11) DEFAULT NULL,",
+    "  `supplierId` int(11) DEFAULT NULL,",
+    "  `sku` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,",
+    "  `barcode` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,",
+    "  `unitPrice` decimal(10,2) NOT NULL,",
+    "  `reorderPoint` int(11) NOT NULL DEFAULT '10',",
+    "  `requiresBatchTracking` tinyint(1) NOT NULL DEFAULT '1',",
+    "  `requiresExpiryTracking` tinyint(1) NOT NULL DEFAULT '1',",
+    "  `isActive` tinyint(1) NOT NULL DEFAULT '1',",
+    "  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,",
+    "  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,",
+    "  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,",
+    "  UNIQUE KEY `products_sku_unique` (`sku`),",
+    "  KEY `products_categoryId_product_categories_id_fk` (`categoryId`),",
+    "  KEY `products_supplierId_suppliers_id_fk` (`supplierId`),",
+    "  CONSTRAINT `products_categoryId_product_categories_id_fk` FOREIGN KEY (`categoryId`) REFERENCES `FfSXUTcCPTtmZNaGPfqG6W`.`product_categories` (`id`) ON DELETE NO ACTION ON UPDATE NO ACTION,",
+    "  CONSTRAINT `products_supplierId_suppliers_id_fk` FOREIGN KEY (`supplierId`) REFERENCES `FfSXUTcCPTtmZNaGPfqG6W`.`suppliers` (`id`) ON DELETE NO ACTION ON UPDATE NO ACTION",
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci AUTO_INCREMENT=120001"
+  ],
+  "stdout": "Table\tCreate Table\nproducts\tCREATE TABLE `products` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `name` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `description` text COLLATE utf8mb4_unicode_ci DEFAULT NULL,\n  `categoryId` int(11) DEFAULT NULL,\n  `supplierId` int(11) DEFAULT NULL,\n  `sku` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,\n  `barcode` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,\n  `unitPrice` decimal(10,2) NOT NULL,\n  `reorderPoint` int(11) NOT NULL DEFAULT '10',\n  `requiresBatchTracking` tinyint(1) NOT NULL DEFAULT '1',\n  `requiresExpiryTracking` tinyint(1) NOT NULL DEFAULT '1',\n  `isActive` tinyint(1) NOT NULL DEFAULT '1',\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,\n  UNIQUE KEY `products_sku_unique` (`sku`),\n  KEY `products_categoryId_product_categories_id_fk` (`categoryId`),\n  KEY `products_supplierId_suppliers_id_fk` (`supplierId`),\n  CONSTRAINT `products_categoryId_product_categories_id_fk` FOREIGN KEY (`categoryId`) REFERENCES `FfSXUTcCPTtmZNaGPfqG6W`.`product_categories` (`id`) ON DELETE NO ACTION ON UPDATE NO ACTION,\n  CONSTRAINT `products_supplierId_suppliers_id_fk` FOREIGN KEY (`supplierId`) REFERENCES `FfSXUTcCPTtmZNaGPfqG6W`.`suppliers` (`id`) ON DELETE NO ACTION ON UPDATE NO ACTION\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci AUTO_INCREMENT=120001\n",
+  "stderr": "",
+  "execution_time_ms": 59
+}

@@ -1,0 +1,582 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, ShoppingCart, Eye, CheckCircle2, Clock, Package, Trash2 } from "lucide-react";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
+import { format } from "date-fns";
+
+type POItem = {
+  productId: number;
+  quantity: number;
+  unitPrice: string;
+};
+
+type POFormData = {
+  orderNumber: string;
+  supplierId: number;
+  locationId: number;
+  expectedDeliveryDate?: string;
+  notes?: string;
+  items: POItem[];
+};
+
+export default function PurchaseOrders() {
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [viewingPO, setViewingPO] = useState<any>(null);
+  const [formData, setFormData] = useState<POFormData>({
+    orderNumber: `PO-${Date.now()}`,
+    supplierId: 0,
+    locationId: 0,
+    expectedDeliveryDate: "",
+    notes: "",
+    items: [],
+  });
+  const [currentItem, setCurrentItem] = useState<POItem>({
+    productId: 0,
+    quantity: 1,
+    unitPrice: "0.00",
+  });
+
+  const utils = trpc.useUtils();
+  const { data: purchaseOrders, isLoading } = trpc.purchaseOrders.list.useQuery();
+  const { data: suppliers } = trpc.suppliers.list.useQuery();
+  const { data: locations } = trpc.locations.list.useQuery();
+  const { data: products } = trpc.products.list.useQuery();
+
+  const createMutation = trpc.purchaseOrders.create.useMutation({
+    onSuccess: () => {
+      toast.success("Bon de commande créé avec succès");
+      utils.purchaseOrders.list.invalidate();
+      utils.dashboard.stats.invalidate();
+      setIsCreateOpen(false);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de la création: " + error.message);
+    },
+  });
+
+  const updateStatusMutation = trpc.purchaseOrders.updateStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Statut mis à jour avec succès");
+      utils.purchaseOrders.list.invalidate();
+      utils.inventory.list.invalidate();
+      utils.dashboard.stats.invalidate();
+      setViewingPO(null);
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de la mise à jour: " + error.message);
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      orderNumber: `PO-${Date.now()}`,
+      supplierId: 0,
+      locationId: 0,
+      expectedDeliveryDate: "",
+      notes: "",
+      items: [],
+    });
+    setCurrentItem({
+      productId: 0,
+      quantity: 1,
+      unitPrice: "0.00",
+    });
+  };
+
+  const addItem = () => {
+    if (currentItem.productId === 0 || currentItem.quantity <= 0) {
+      toast.error("Veuillez sélectionner un produit et une quantité valide");
+      return;
+    }
+    setFormData({
+      ...formData,
+      items: [...formData.items, { ...currentItem }],
+    });
+    setCurrentItem({
+      productId: 0,
+      quantity: 1,
+      unitPrice: "0.00",
+    });
+    toast.success("Article ajouté");
+  };
+
+  const removeItem = (index: number) => {
+    setFormData({
+      ...formData,
+      items: formData.items.filter((_, i) => i !== index),
+    });
+    toast.success("Article retiré");
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (formData.items.length === 0) {
+      toast.error("Veuillez ajouter au moins un article");
+      return;
+    }
+    createMutation.mutate(formData);
+  };
+
+  const handleStatusUpdate = (poId: number, newStatus: "pending" | "approved" | "received" | "cancelled") => {
+    updateStatusMutation.mutate({ id: poId, status: newStatus });
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "pending":
+        return (
+          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
+            <Clock className="mr-1 h-3 w-3" />
+            En attente
+          </Badge>
+        );
+      case "cancelled":
+        return (
+          <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
+            <ShoppingCart className="mr-1 h-3 w-3" />
+            Annulé
+          </Badge>
+        );
+      case "approved":
+        return (
+          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+            <CheckCircle2 className="mr-1 h-3 w-3" />
+            Approuvé
+          </Badge>
+        );
+      case "received":
+        return (
+          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+            <Package className="mr-1 h-3 w-3" />
+            Reçu
+          </Badge>
+        );
+      default:
+        return null;
+    }
+  };
+
+  const calculateTotal = (items: POItem[]) => {
+    return items.reduce((sum, item) => sum + (parseFloat(item.unitPrice) * item.quantity), 0).toFixed(2);
+  };
+
+  if (isLoading) {
+    return (
+      <div className="p-8 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-8 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Bons de Commande</h1>
+          <p className="text-muted-foreground">
+            Gérez les commandes d'approvisionnement pour toutes les pharmacies
+          </p>
+        </div>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Nouveau Bon de Commande
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Créer un bon de commande</DialogTitle>
+                <DialogDescription>
+                  Ajoutez les détails de la commande et les articles
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="supplierId">Fournisseur *</Label>
+                    <Select
+                      value={formData.supplierId > 0 ? formData.supplierId.toString() : ""}
+                      onValueChange={(value) => setFormData({ ...formData, supplierId: parseInt(value) })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner un fournisseur..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {suppliers?.map((sup) => (
+                          <SelectItem key={sup.id} value={sup.id.toString()}>
+                            {sup.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="locationId">Emplacement *</Label>
+                    <Select
+                      value={formData.locationId > 0 ? formData.locationId.toString() : ""}
+                      onValueChange={(value) => setFormData({ ...formData, locationId: parseInt(value) })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner un emplacement..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {locations?.map((loc) => (
+                          <SelectItem key={loc.id} value={loc.id.toString()}>
+                            {loc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="expectedDeliveryDate">Date de livraison prévue</Label>
+                  <Input
+                    id="expectedDeliveryDate"
+                    type="date"
+                    value={formData.expectedDeliveryDate}
+                    onChange={(e) => setFormData({ ...formData, expectedDeliveryDate: e.target.value })}
+                  />
+                </div>
+
+                <div className="border-t pt-4 mt-4">
+                  <h3 className="text-lg font-semibold mb-4">Articles de la commande</h3>
+                  <div className="grid grid-cols-12 gap-2 mb-4">
+                    <div className="col-span-5">
+                      <Label htmlFor="productId">Produit</Label>
+                      <Select
+                        value={currentItem.productId > 0 ? currentItem.productId.toString() : ""}
+                        onValueChange={(value) => {
+                          const productId = parseInt(value);
+                          const product = products?.find(p => p.product.id === productId);
+                          setCurrentItem({
+                            ...currentItem,
+                            productId,
+                            unitPrice: product?.product.unitPrice || "0.00",
+                          });
+                        }}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Sélectionner..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {products?.map((prod) => (
+                            <SelectItem key={prod.product.id} value={prod.product.id.toString()}>
+                              {prod.product.name} ({prod.product.sku})
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="col-span-2">
+                      <Label htmlFor="quantity">Quantité</Label>
+                      <Input
+                        id="quantity"
+                        type="number"
+                        min="1"
+                        value={currentItem.quantity}
+                        onChange={(e) => setCurrentItem({ ...currentItem, quantity: parseInt(e.target.value) || 1 })}
+                      />
+                    </div>
+                    <div className="col-span-3">
+                      <Label htmlFor="unitPrice">Prix unitaire</Label>
+                      <Input
+                        id="unitPrice"
+                        type="text"
+                        value={currentItem.unitPrice}
+                        onChange={(e) => setCurrentItem({ ...currentItem, unitPrice: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-span-2 flex items-end">
+                      <Button type="button" onClick={addItem} className="w-full">
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {formData.items.length > 0 && (
+                    <div className="border rounded-lg p-4">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Produit</TableHead>
+                            <TableHead>Quantité</TableHead>
+                            <TableHead>Prix unitaire</TableHead>
+                            <TableHead>Total</TableHead>
+                            <TableHead></TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {formData.items.map((item, index) => {
+                            const product = products?.find(p => p.product.id === item.productId);
+                            return (
+                              <TableRow key={index}>
+                                <TableCell>{product?.product.name || "-"}</TableCell>
+                                <TableCell>{item.quantity}</TableCell>
+                                <TableCell>{item.unitPrice} USD</TableCell>
+                                <TableCell className="font-semibold">
+                                  {(parseFloat(item.unitPrice) * item.quantity).toFixed(2)} USD
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => removeItem(index)}
+                                  >
+                                    <Trash2 className="h-4 w-4 text-red-600" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                          <TableRow>
+                            <TableCell colSpan={3} className="text-right font-semibold">
+                              Total de la commande:
+                            </TableCell>
+                            <TableCell className="font-bold text-lg">
+                              {calculateTotal(formData.items)} USD
+                            </TableCell>
+                            <TableCell></TableCell>
+                          </TableRow>
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={createMutation.isPending || formData.items.length === 0}>
+                  {createMutation.isPending ? "Création..." : "Créer la commande"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Liste des bons de commande ({purchaseOrders?.length || 0})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>N° Commande</TableHead>
+                <TableHead>Fournisseur</TableHead>
+                <TableHead>Emplacement</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Livraison prévue</TableHead>
+                <TableHead>Statut</TableHead>
+                <TableHead>Total</TableHead>
+                <TableHead>Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {purchaseOrders && purchaseOrders.length > 0 ? (
+                purchaseOrders.map((po) => {
+                  const supplier = suppliers?.find(s => s.id === po.purchaseOrder.supplierId);
+                  const location = locations?.find(l => l.id === po.purchaseOrder.locationId);
+                  
+                  return (
+                    <TableRow key={po.purchaseOrder.id}>
+                      <TableCell className="font-mono">
+                        PO-{po.purchaseOrder.id.toString().padStart(5, '0')}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                          {supplier?.name || "-"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                          {location?.name || "-"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {po.purchaseOrder.orderDate ? format(new Date(po.purchaseOrder.orderDate), "dd/MM/yyyy") : "-"}
+                      </TableCell>
+                      <TableCell>
+                        {po.purchaseOrder.expectedDeliveryDate ? format(new Date(po.purchaseOrder.expectedDeliveryDate), "dd/MM/yyyy") : "-"}
+                      </TableCell>
+                      <TableCell>
+                        {getStatusBadge(po.purchaseOrder.status)}
+                      </TableCell>
+                      <TableCell className="font-semibold">
+                        {po.purchaseOrder.totalAmount} USD
+                      </TableCell>
+                      <TableCell>
+                        <Dialog
+                          open={viewingPO?.purchaseOrder.id === po.purchaseOrder.id}
+                          onOpenChange={(open) => {
+                            if (!open) setViewingPO(null);
+                          }}
+                        >
+                          <DialogTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={async () => {
+                                const details = await utils.client.purchaseOrders.getById.query({ id: po.purchaseOrder.id });
+                                setViewingPO(details);
+                              }}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          </DialogTrigger>
+                          <DialogContent className="max-w-4xl">
+                            <DialogHeader>
+                              <DialogTitle>Détails du bon de commande PO-{po.purchaseOrder.id.toString().padStart(5, '0')}</DialogTitle>
+                            </DialogHeader>
+                            {viewingPO && (
+                              <div className="space-y-4">
+                                <div className="grid grid-cols-2 gap-4">
+                                  <div>
+                                    <Label>Fournisseur</Label>
+                                    <p className="font-medium">{supplier?.name}</p>
+                                  </div>
+                                  <div>
+                                    <Label>Emplacement</Label>
+                                    <p className="font-medium">{location?.name}</p>
+                                  </div>
+                                  <div>
+                                    <Label>Date de commande</Label>
+                                    <p>{viewingPO.orderDate ? format(new Date(viewingPO.orderDate), "dd/MM/yyyy") : "-"}</p>
+                                  </div>
+                                  <div>
+                                    <Label>Livraison prévue</Label>
+                                    <p>{viewingPO.expectedDeliveryDate ? format(new Date(viewingPO.expectedDeliveryDate), "dd/MM/yyyy") : "-"}</p>
+                                  </div>
+                                  <div>
+                                    <Label>Statut actuel</Label>
+                                    <div className="mt-1">{getStatusBadge(viewingPO.status)}</div>
+                                  </div>
+                                </div>
+
+                                <div className="border-t pt-4">
+                                  <h3 className="font-semibold mb-2">Articles commandés</h3>
+                                  <Table>
+                                    <TableHeader>
+                                      <TableRow>
+                                        <TableHead>Produit</TableHead>
+                                        <TableHead>Quantité</TableHead>
+                                        <TableHead>Prix unitaire</TableHead>
+                                        <TableHead>Total</TableHead>
+                                      </TableRow>
+                                    </TableHeader>
+                                    <TableBody>
+                                      {viewingPO.items?.map((item: any) => {
+                                        const product = products?.find(p => p.product.id === item.productId);
+                                        return (
+                                          <TableRow key={item.id}>
+                                            <TableCell>{product?.product.name || "-"}</TableCell>
+                                            <TableCell>{item.quantity}</TableCell>
+                                            <TableCell>{item.unitPrice} USD</TableCell>
+                                            <TableCell className="font-semibold">
+                                              {(parseFloat(item.unitPrice) * item.quantity).toFixed(2)} USD
+                                            </TableCell>
+                                          </TableRow>
+                                        );
+                                      })}
+                                      <TableRow>
+                                        <TableCell colSpan={3} className="text-right font-semibold">
+                                          Total:
+                                        </TableCell>
+                                        <TableCell className="font-bold text-lg">
+                                          {viewingPO.totalAmount} USD
+                                        </TableCell>
+                                      </TableRow>
+                                    </TableBody>
+                                  </Table>
+                                </div>
+
+                                <div className="border-t pt-4">
+                                  <Label>Changer le statut</Label>
+                                  <div className="flex gap-2 mt-2">
+                                    {viewingPO.status === "pending" && (
+                                      <Button
+                                        size="sm"
+                                        onClick={() => handleStatusUpdate(viewingPO.id, "approved")}
+                                      >
+                                        Approuver
+                                      </Button>
+                                    )}
+                                    {viewingPO.status === "approved" && (
+                                      <Button
+                                        size="sm"
+                                        onClick={() => handleStatusUpdate(viewingPO.id, "received")}
+                                      >
+                                        Marquer comme reçu
+                                      </Button>
+                                    )}
+                                    {(viewingPO.status === "pending" || viewingPO.status === "approved") && (
+                                      <Button
+                                        size="sm"
+                                        variant="destructive"
+                                        onClick={() => handleStatusUpdate(viewingPO.id, "cancelled")}
+                                      >
+                                        Annuler
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            )}
+                          </DialogContent>
+                        </Dialog>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    Aucun bon de commande trouvé
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

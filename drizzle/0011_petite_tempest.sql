@@ -1,0 +1,1 @@
+ALTER TABLE `stock_receipts` ADD `status` enum('pending','received','cancelled') DEFAULT 'pending' NOT NULL;

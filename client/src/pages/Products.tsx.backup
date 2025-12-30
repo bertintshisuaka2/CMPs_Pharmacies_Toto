@@ -1,0 +1,543 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, Pencil, Search, Package } from "lucide-react";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
+
+type ProductFormData = {
+  name: string;
+  sku: string;
+  description?: string;
+  categoryId: number;
+  supplierId: number;
+  unitPrice: string;
+  reorderPoint?: number;
+};
+
+export default function Products() {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterCategory, setFilterCategory] = useState<string>("all");
+  const [filterSupplier, setFilterSupplier] = useState<string>("all");
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<any>(null);
+  const [formData, setFormData] = useState<ProductFormData>({
+    name: "",
+    sku: "",
+    description: "",
+    categoryId: 0,
+    supplierId: 0,
+    unitPrice: "",
+    reorderPoint: 10,
+  });
+
+  const utils = trpc.useUtils();
+  const { data: products, isLoading } = trpc.products.list.useQuery();
+  const { data: categories } = trpc.productCategories.list.useQuery();
+  const { data: suppliers } = trpc.suppliers.list.useQuery();
+
+  const createMutation = trpc.products.create.useMutation({
+    onSuccess: () => {
+      toast.success("Produit créé avec succès");
+      utils.products.list.invalidate();
+      utils.dashboard.stats.invalidate();
+      setIsCreateOpen(false);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de la création: " + error.message);
+    },
+  });
+
+  const updateMutation = trpc.products.update.useMutation({
+    onSuccess: () => {
+      toast.success("Produit mis à jour avec succès");
+      utils.products.list.invalidate();
+      setEditingProduct(null);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de la mise à jour: " + error.message);
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      name: "",
+      sku: "",
+      description: "",
+      categoryId: 0,
+      supplierId: 0,
+      unitPrice: "",
+      reorderPoint: 10,
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingProduct) {
+      updateMutation.mutate({ id: editingProduct.product.id, ...formData });
+    } else {
+      createMutation.mutate(formData);
+    }
+  };
+
+  const openEditDialog = (prod: any) => {
+    setEditingProduct(prod);
+    setFormData({
+      name: prod.product.name,
+      sku: prod.product.sku,
+      description: prod.product.description || "",
+      categoryId: prod.product.categoryId,
+      supplierId: prod.product.supplierId,
+      unitPrice: prod.product.unitPrice,
+      reorderPoint: prod.product.reorderPoint || 10,
+    });
+  };
+
+  const filteredProducts = products?.filter((prod) => {
+    const matchesSearch = 
+      prod.product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      prod.product.sku?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      prod.product.description?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesCategory = filterCategory === "all" || 
+      (prod.product.categoryId?.toString() === filterCategory);
+    
+    const matchesSupplier = filterSupplier === "all" || 
+      (prod.product.supplierId?.toString() === filterSupplier);
+    
+    return matchesSearch && matchesCategory && matchesSupplier;
+  });
+
+  if (isLoading) {
+    return (
+      <div className="p-8 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-8 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Catalogue de Produits</h1>
+          <p className="text-muted-foreground">
+            Gérez les produits pharmaceutiques de vos pharmacies CMPS
+          </p>
+        </div>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Nouveau Produit
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Créer un nouveau produit</DialogTitle>
+                <DialogDescription>
+                  Ajoutez un nouveau produit au catalogue
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="name">Nom du produit *</Label>
+                    <Input
+                      id="name"
+                      value={formData.name}
+                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      required
+                      placeholder="Ex: Paracétamol 500mg"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="sku">SKU *</Label>
+                    <Input
+                      id="sku"
+                      value={formData.sku}
+                      onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                      required
+                      placeholder="Ex: PARA-500"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="description">Description</Label>
+                  <Textarea
+                    id="description"
+                    value={formData.description}
+                    onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                    placeholder="Description détaillée du produit..."
+                    rows={3}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="categoryId">Catégorie *</Label>
+                    <Select
+                      value={formData.categoryId > 0 ? formData.categoryId.toString() : ""}
+                      onValueChange={(value) => setFormData({ ...formData, categoryId: parseInt(value) })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner une catégorie..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {categories?.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id.toString()}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="supplierId">Fournisseur *</Label>
+                    <Select
+                      value={formData.supplierId > 0 ? formData.supplierId.toString() : ""}
+                      onValueChange={(value) => setFormData({ ...formData, supplierId: parseInt(value) })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner un fournisseur..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {suppliers?.map((sup) => (
+                          <SelectItem key={sup.id} value={sup.id.toString()}>
+                            {sup.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="unitPrice">Prix unitaire (USD) *</Label>
+                    <Input
+                      id="unitPrice"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={formData.unitPrice}
+                      onChange={(e) => setFormData({ ...formData, unitPrice: e.target.value })}
+                      required
+                      placeholder="0.00"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="reorderPoint">Point de réapprovisionnement</Label>
+                    <Input
+                      id="reorderPoint"
+                      type="number"
+                      min="0"
+                      value={formData.reorderPoint || ""}
+                      onChange={(e) => setFormData({ ...formData, reorderPoint: parseInt(e.target.value) || undefined })}
+                      placeholder="10"
+                    />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "Création..." : "Créer"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Filtres et Recherche</CardTitle>
+          <CardDescription>Filtrez et recherchez des produits</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="search">Rechercher</Label>
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="search"
+                  placeholder="Nom, SKU, description..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterCategory">Catégorie</Label>
+              <Select value={filterCategory} onValueChange={setFilterCategory}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Toutes les catégories</SelectItem>
+                  {categories?.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id.toString()}>
+                      {cat.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterSupplier">Fournisseur</Label>
+              <Select value={filterSupplier} onValueChange={setFilterSupplier}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les fournisseurs</SelectItem>
+                  {suppliers?.map((sup) => (
+                    <SelectItem key={sup.id} value={sup.id.toString()}>
+                      {sup.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Liste des Produits ({filteredProducts?.length || 0})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>SKU</TableHead>
+                <TableHead>Nom du produit</TableHead>
+                <TableHead>Catégorie</TableHead>
+                <TableHead>Fournisseur</TableHead>
+                <TableHead>Prix unitaire</TableHead>
+                <TableHead>Point de réappro.</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredProducts && filteredProducts.length > 0 ? (
+                filteredProducts.map((prod) => (
+                  <TableRow key={prod.product.id}>
+                    <TableCell className="font-mono text-sm">{prod.product.sku}</TableCell>
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2">
+                        <Package className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <div>{prod.product.name}</div>
+                          {prod.product.description && (
+                            <div className="text-xs text-muted-foreground line-clamp-1">
+                              {prod.product.description}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                        {prod.category?.name || "-"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                        {prod.supplier?.name || "-"}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="font-semibold">${prod.product.unitPrice}</TableCell>
+                    <TableCell>{prod.product.reorderPoint || "-"}</TableCell>
+                    <TableCell className="text-right">
+                      <Dialog
+                        open={editingProduct?.product.id === prod.product.id}
+                        onOpenChange={(open) => {
+                          if (!open) {
+                            setEditingProduct(null);
+                            resetForm();
+                          }
+                        }}
+                      >
+                        <DialogTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditDialog(prod)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent className="max-w-2xl">
+                          <form onSubmit={handleSubmit}>
+                            <DialogHeader>
+                              <DialogTitle>Modifier le produit</DialogTitle>
+                              <DialogDescription>
+                                Mettez à jour les informations du produit
+                              </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-4 py-4">
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-name">Nom du produit *</Label>
+                                  <Input
+                                    id="edit-name"
+                                    value={formData.name}
+                                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                                    required
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-sku">SKU *</Label>
+                                  <Input
+                                    id="edit-sku"
+                                    value={formData.sku}
+                                    onChange={(e) => setFormData({ ...formData, sku: e.target.value })}
+                                    required
+                                  />
+                                </div>
+                              </div>
+                              <div className="space-y-2">
+                                <Label htmlFor="edit-description">Description</Label>
+                                <Textarea
+                                  id="edit-description"
+                                  value={formData.description}
+                                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                  rows={3}
+                                />
+                              </div>
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-categoryId">Catégorie *</Label>
+                                  <Select
+                                    value={formData.categoryId.toString()}
+                                    onValueChange={(value) => setFormData({ ...formData, categoryId: parseInt(value) })}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {categories?.map((cat) => (
+                                        <SelectItem key={cat.id} value={cat.id.toString()}>
+                                          {cat.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-supplierId">Fournisseur *</Label>
+                                  <Select
+                                    value={formData.supplierId.toString()}
+                                    onValueChange={(value) => setFormData({ ...formData, supplierId: parseInt(value) })}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      {suppliers?.map((sup) => (
+                                        <SelectItem key={sup.id} value={sup.id.toString()}>
+                                          {sup.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-unitPrice">Prix unitaire (USD) *</Label>
+                                  <Input
+                                    id="edit-unitPrice"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={formData.unitPrice}
+                                    onChange={(e) => setFormData({ ...formData, unitPrice: e.target.value })}
+                                    required
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-reorderPoint">Point de réapprovisionnement</Label>
+                                  <Input
+                                    id="edit-reorderPoint"
+                                    type="number"
+                                    min="0"
+                                    value={formData.reorderPoint || ""}
+                                    onChange={(e) => setFormData({ ...formData, reorderPoint: parseInt(e.target.value) || undefined })}
+                                  />
+                                </div>
+                              </div>
+                            </div>
+                            <DialogFooter>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditingProduct(null);
+                                  resetForm();
+                                }}
+                              >
+                                Annuler
+                              </Button>
+                              <Button type="submit" disabled={updateMutation.isPending}>
+                                {updateMutation.isPending ? "Mise à jour..." : "Mettre à jour"}
+                              </Button>
+                            </DialogFooter>
+                          </form>
+                        </DialogContent>
+                      </Dialog>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    Aucun produit trouvé
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

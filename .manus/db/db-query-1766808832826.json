@@ -1,0 +1,35 @@
+{
+  "query": "SELECT id, name, barcode FROM products LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 1bm1SSQvxoeV96i.e0ce75d5b247 --database FfSXUTcCPTtmZNaGPfqG6W --execute SELECT id, name, barcode FROM products LIMIT 5;",
+  "rows": [
+    {
+      "id": "6",
+      "name": "Test Medication",
+      "barcode": "NULL"
+    },
+    {
+      "id": "7",
+      "name": "Test Medicine B",
+      "barcode": "NULL"
+    },
+    {
+      "id": "8",
+      "name": "Test Product C",
+      "barcode": "NULL"
+    },
+    {
+      "id": "9",
+      "name": "Test Medicine D",
+      "barcode": "NULL"
+    },
+    {
+      "id": "10",
+      "name": "Test Product E",
+      "barcode": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tbarcode\n6\tTest Medication\tNULL\n7\tTest Medicine B\tNULL\n8\tTest Product C\tNULL\n9\tTest Medicine D\tNULL\n10\tTest Product E\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 96
+}

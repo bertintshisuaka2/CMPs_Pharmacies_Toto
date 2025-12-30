@@ -1,0 +1,470 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, Minus, Package, AlertTriangle, Calendar, Search } from "lucide-react";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
+import { format } from "date-fns";
+
+type StockAdjustmentFormData = {
+  productId: number;
+  locationId: number;
+  quantity: number;
+  batchNumber?: string;
+  expiryDate?: string;
+  adjustmentType: "add" | "remove";
+};
+
+export default function Inventory() {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterLocation, setFilterLocation] = useState<string>("all");
+  const [filterProduct, setFilterProduct] = useState<string>("all");
+  const [filterExpiry, setFilterExpiry] = useState<string>("all");
+  const [isAdjustOpen, setIsAdjustOpen] = useState(false);
+  const [formData, setFormData] = useState<StockAdjustmentFormData>({
+    productId: 0,
+    locationId: 0,
+    quantity: 0,
+    batchNumber: "",
+    expiryDate: "",
+    adjustmentType: "add",
+  });
+
+  const utils = trpc.useUtils();
+  const { data: inventory, isLoading } = trpc.inventory.list.useQuery();
+  const { data: products } = trpc.products.list.useQuery();
+  const { data: locations } = trpc.locations.list.useQuery();
+
+  const adjustStockMutation = trpc.inventory.adjust.useMutation({
+    onSuccess: () => {
+      toast.success("Stock ajusté avec succès");
+      utils.inventory.list.invalidate();
+      utils.dashboard.stats.invalidate();
+      setIsAdjustOpen(false);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de l'ajustement: " + error.message);
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      productId: 0,
+      locationId: 0,
+      quantity: 0,
+      batchNumber: "",
+      expiryDate: "",
+      adjustmentType: "add",
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    adjustStockMutation.mutate(formData);
+  };
+
+  const getExpiryStatus = (expiryDate: Date | null) => {
+    if (!expiryDate) return "none";
+    const now = new Date();
+    const expiry = new Date(expiryDate);
+    const daysUntilExpiry = Math.floor((expiry.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+    
+    if (daysUntilExpiry < 0) return "expired";
+    if (daysUntilExpiry <= 30) return "expiring-soon";
+    if (daysUntilExpiry <= 90) return "expiring-warning";
+    return "good";
+  };
+
+  const getExpiryBadge = (expiryDate: Date | null) => {
+    if (!expiryDate) return null;
+    const status = getExpiryStatus(expiryDate);
+    
+    switch (status) {
+      case "expired":
+        return (
+          <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
+            <AlertTriangle className="mr-1 h-3 w-3" />
+            Expiré
+          </Badge>
+        );
+      case "expiring-soon":
+        return (
+          <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
+            <Calendar className="mr-1 h-3 w-3" />
+            Expire bientôt
+          </Badge>
+        );
+      case "expiring-warning":
+        return (
+          <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
+            <Calendar className="mr-1 h-3 w-3" />
+            Expire dans 90j
+          </Badge>
+        );
+      default:
+        return (
+          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+            <Calendar className="mr-1 h-3 w-3" />
+            Bon
+          </Badge>
+        );
+    }
+  };
+
+  const isLowStock = (inv: any) => {
+    const product = products?.find(p => p.product.id === inv.inventory.productId);
+    if (!product?.product.reorderPoint) return false;
+    return inv.inventory.quantity <= product.product.reorderPoint;
+  };
+
+  const filteredInventory = inventory?.filter((inv) => {
+    const product = products?.find(p => p.product.id === inv.inventory.productId);
+    const location = locations?.find(l => l.id === inv.inventory.locationId);
+    
+    const matchesSearch = 
+      product?.product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      product?.product.sku?.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      inv.inventory.batchNumber?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesLocation = filterLocation === "all" || 
+      (inv.inventory.locationId?.toString() === filterLocation);
+    
+    const matchesProduct = filterProduct === "all" || 
+      (inv.inventory.productId?.toString() === filterProduct);
+    
+    const expiryStatus = getExpiryStatus(inv.inventory.expiryDate);
+    const matchesExpiry = filterExpiry === "all" || 
+      (filterExpiry === "expiring" && (expiryStatus === "expiring-soon" || expiryStatus === "expiring-warning")) ||
+      (filterExpiry === "expired" && expiryStatus === "expired") ||
+      (filterExpiry === "good" && expiryStatus === "good");
+    
+    return matchesSearch && matchesLocation && matchesProduct && matchesExpiry;
+  });
+
+  if (isLoading) {
+    return (
+      <div className="p-8 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-8 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Gestion de l'Inventaire</h1>
+          <p className="text-muted-foreground">
+            Suivez les niveaux de stock à travers toutes les pharmacies CMPS
+          </p>
+        </div>
+        <Dialog open={isAdjustOpen} onOpenChange={setIsAdjustOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Package className="mr-2 h-4 w-4" />
+              Ajuster le Stock
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Ajuster le stock</DialogTitle>
+                <DialogDescription>
+                  Ajouter ou retirer du stock pour un produit
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="productId">Produit *</Label>
+                    <Select
+                      value={formData.productId > 0 ? formData.productId.toString() : ""}
+                      onValueChange={(value) => setFormData({ ...formData, productId: parseInt(value) })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner un produit..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {products?.map((prod) => (
+                          <SelectItem key={prod.product.id} value={prod.product.id.toString()}>
+                            {prod.product.name} ({prod.product.sku})
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="locationId">Emplacement *</Label>
+                    <Select
+                      value={formData.locationId > 0 ? formData.locationId.toString() : ""}
+                      onValueChange={(value) => setFormData({ ...formData, locationId: parseInt(value) })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner un emplacement..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {locations?.map((loc) => (
+                          <SelectItem key={loc.id} value={loc.id.toString()}>
+                            {loc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="adjustmentType">Type d'ajustement *</Label>
+                    <Select
+                      value={formData.adjustmentType}
+                      onValueChange={(value: "add" | "remove") => setFormData({ ...formData, adjustmentType: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="add">
+                          <div className="flex items-center gap-2">
+                            <Plus className="h-4 w-4 text-green-600" />
+                            Ajouter au stock
+                          </div>
+                        </SelectItem>
+                        <SelectItem value="remove">
+                          <div className="flex items-center gap-2">
+                            <Minus className="h-4 w-4 text-red-600" />
+                            Retirer du stock
+                          </div>
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="quantity">Quantité *</Label>
+                    <Input
+                      id="quantity"
+                      type="number"
+                      min="1"
+                      value={formData.quantity || ""}
+                      onChange={(e) => setFormData({ ...formData, quantity: parseInt(e.target.value) || 0 })}
+                      required
+                      placeholder="0"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="batchNumber">Numéro de lot/batch</Label>
+                    <Input
+                      id="batchNumber"
+                      value={formData.batchNumber}
+                      onChange={(e) => setFormData({ ...formData, batchNumber: e.target.value })}
+                      placeholder="Ex: LOT-2024-001"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="expiryDate">Date d'expiration</Label>
+                    <Input
+                      id="expiryDate"
+                      type="date"
+                      value={formData.expiryDate}
+                      onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
+                    />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsAdjustOpen(false)}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={adjustStockMutation.isPending}>
+                  {adjustStockMutation.isPending ? "Ajustement..." : "Ajuster"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Filtres et Recherche</CardTitle>
+          <CardDescription>Filtrez et recherchez dans l'inventaire</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-4">
+            <div className="space-y-2">
+              <Label htmlFor="search">Rechercher</Label>
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="search"
+                  placeholder="Produit, SKU, lot..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterLocation">Emplacement</Label>
+              <Select value={filterLocation} onValueChange={setFilterLocation}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les emplacements</SelectItem>
+                  {locations?.map((loc) => (
+                    <SelectItem key={loc.id} value={loc.id.toString()}>
+                      {loc.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterProduct">Produit</Label>
+              <Select value={filterProduct} onValueChange={setFilterProduct}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les produits</SelectItem>
+                  {products?.map((prod) => (
+                    <SelectItem key={prod.product.id} value={prod.product.id.toString()}>
+                      {prod.product.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterExpiry">Statut d'expiration</Label>
+              <Select value={filterExpiry} onValueChange={setFilterExpiry}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les statuts</SelectItem>
+                  <SelectItem value="good">Bon ({">"} 90 jours)</SelectItem>
+                  <SelectItem value="expiring">Expire bientôt ({"<"} 90 jours)</SelectItem>
+                  <SelectItem value="expired">Expiré</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Inventaire ({filteredInventory?.length || 0} entrées)</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Produit</TableHead>
+                <TableHead>SKU</TableHead>
+                <TableHead>Emplacement</TableHead>
+                <TableHead>Quantité</TableHead>
+                <TableHead>Lot/Batch</TableHead>
+                <TableHead>Date d'expiration</TableHead>
+                <TableHead>Statut</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredInventory && filteredInventory.length > 0 ? (
+                filteredInventory.map((inv) => {
+                  const product = products?.find(p => p.product.id === inv.inventory.productId);
+                  const location = locations?.find(l => l.id === inv.inventory.locationId);
+                  const lowStock = isLowStock(inv);
+                  
+                  return (
+                    <TableRow key={inv.inventory.id}>
+                      <TableCell className="font-medium">
+                        <div className="flex items-center gap-2">
+                          <Package className="h-4 w-4 text-muted-foreground" />
+                          {product?.product.name || "-"}
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-mono text-sm">{product?.product.sku || "-"}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                          {location?.name || "-"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          <span className={lowStock ? "font-semibold text-orange-600" : "font-semibold"}>
+                            {inv.inventory.quantity}
+                          </span>
+                          {lowStock && (
+                            <Badge variant="outline" className="bg-orange-50 text-orange-700 border-orange-200">
+                              <AlertTriangle className="mr-1 h-3 w-3" />
+                              Stock faible
+                            </Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-mono text-sm">
+                        {inv.inventory.batchNumber || "-"}
+                      </TableCell>
+                      <TableCell>
+                        {inv.inventory.expiryDate ? (
+                          <div className="text-sm">
+                            {format(new Date(inv.inventory.expiryDate), "dd/MM/yyyy")}
+                          </div>
+                        ) : (
+                          "-"
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {getExpiryBadge(inv.inventory.expiryDate)}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    Aucun inventaire trouvé
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

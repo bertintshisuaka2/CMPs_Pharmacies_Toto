@@ -1,0 +1,90 @@
+{
+  "version": "7",
+  "dialect": "mysql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "5",
+      "when": 1766707186978,
+      "tag": "0000_clumsy_thunderball",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1766707293811,
+      "tag": "0001_clammy_warpath",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1766726198375,
+      "tag": "0002_amazing_romulus",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1766726700295,
+      "tag": "0003_outstanding_starjammers",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1766727454928,
+      "tag": "0004_messy_black_bird",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1766730333306,
+      "tag": "0005_talented_havok",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1766782603635,
+      "tag": "0006_ambitious_lightspeed",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1766783521760,
+      "tag": "0007_clever_madame_hydra",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1766786222440,
+      "tag": "0008_woozy_hiroim",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1766794051147,
+      "tag": "0009_orange_jean_grey",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1766808442468,
+      "tag": "0010_supreme_leopardon",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1766809705661,
+      "tag": "0011_petite_tempest",
+      "breakpoints": true
+    }
+  ]
+}

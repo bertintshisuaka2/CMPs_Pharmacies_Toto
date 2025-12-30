@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `stock_receipts` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `receiptNumber` varchar(50) NOT NULL UNIQUE,\n  `locationId` int NOT NULL,\n  `supplierId` int,\n  `supplierName` varchar(255),\n  `receiptDate` timestamp NOT NULL,\n  `totalAmount` decimal(10,2) NOT NULL,\n  `notes` text,\n  `userId` int NOT NULL,\n  `createdAt` timestamp NOT NULL DEFAULT (now()),\n  `updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,\n  CONSTRAINT `stock_receipts_id` PRIMARY KEY(`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 1bm1SSQvxoeV96i.e0ce75d5b247 --database FfSXUTcCPTtmZNaGPfqG6W --execute CREATE TABLE IF NOT EXISTS `stock_receipts` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `receiptNumber` varchar(50) NOT NULL UNIQUE,\n  `locationId` int NOT NULL,\n  `supplierId` int,\n  `supplierName` varchar(255),\n  `receiptDate` timestamp NOT NULL,\n  `totalAmount` decimal(10,2) NOT NULL,\n  `notes` text,\n  `userId` int NOT NULL,\n  `createdAt` timestamp NOT NULL DEFAULT (now()),\n  `updatedAt` timestamp NOT NULL DEFAULT (now()) ON UPDATE CURRENT_TIMESTAMP,\n  CONSTRAINT `stock_receipts_id` PRIMARY KEY(`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 187
+}

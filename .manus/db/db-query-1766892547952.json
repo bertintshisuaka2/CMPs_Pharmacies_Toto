@@ -1,0 +1,15 @@
+{
+  "query": "SELECT `key`, `value`, `description` FROM settings WHERE `key` = 'doc_pin'",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 1bm1SSQvxoeV96i.e0ce75d5b247 --database FfSXUTcCPTtmZNaGPfqG6W --execute SELECT `key`, `value`, `description` FROM settings WHERE `key` = 'doc_pin'",
+  "rows": [
+    {
+      "key": "doc_pin",
+      "value": "0221",
+      "description": "Documentation access PIN"
+    }
+  ],
+  "messages": [],
+  "stdout": "key\tvalue\tdescription\ndoc_pin\t0221\tDocumentation access PIN\n",
+  "stderr": "",
+  "execution_time_ms": 99
+}

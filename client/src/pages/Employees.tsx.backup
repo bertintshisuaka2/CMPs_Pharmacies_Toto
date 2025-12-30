@@ -1,0 +1,532 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, Pencil, Search, UserCheck, UserX } from "lucide-react";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
+
+type EmployeeFormData = {
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  role: "owner" | "responsible_pharmacist" | "assistant" | "staff";
+  locationId?: number;
+  hireDate?: string;
+};
+
+const roleLabels: Record<string, string> = {
+  owner: "Propriétaire",
+  responsible_pharmacist: "Pharmacien Responsable",
+  assistant: "Assistant",
+  staff: "Personnel",
+};
+
+const roleColors: Record<string, string> = {
+  owner: "bg-purple-100 text-purple-800 border-purple-200",
+  responsible_pharmacist: "bg-blue-100 text-blue-800 border-blue-200",
+  assistant: "bg-green-100 text-green-800 border-green-200",
+  staff: "bg-gray-100 text-gray-800 border-gray-200",
+};
+
+export default function Employees() {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [filterLocation, setFilterLocation] = useState<string>("all");
+  const [filterRole, setFilterRole] = useState<string>("all");
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<any>(null);
+  const [formData, setFormData] = useState<EmployeeFormData>({
+    firstName: "",
+    lastName: "",
+    email: "",
+    phone: "",
+    role: "staff",
+  });
+
+  const utils = trpc.useUtils();
+  const { data: employees, isLoading } = trpc.employees.list.useQuery();
+  const { data: locations } = trpc.locations.list.useQuery();
+
+  const createMutation = trpc.employees.create.useMutation({
+    onSuccess: () => {
+      toast.success("Employé créé avec succès");
+      utils.employees.list.invalidate();
+      utils.dashboard.stats.invalidate();
+      setIsCreateOpen(false);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de la création: " + error.message);
+    },
+  });
+
+  const updateMutation = trpc.employees.update.useMutation({
+    onSuccess: () => {
+      toast.success("Employé mis à jour avec succès");
+      utils.employees.list.invalidate();
+      setEditingEmployee(null);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de la mise à jour: " + error.message);
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      firstName: "",
+      lastName: "",
+      email: "",
+      phone: "",
+      role: "staff",
+    });
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (editingEmployee) {
+      updateMutation.mutate({ id: editingEmployee.employee.id, ...formData });
+    } else {
+      createMutation.mutate(formData);
+    }
+  };
+
+  const openEditDialog = (emp: any) => {
+    setEditingEmployee(emp);
+    setFormData({
+      firstName: emp.employee.firstName,
+      lastName: emp.employee.lastName,
+      email: emp.employee.email || "",
+      phone: emp.employee.phone || "",
+      role: emp.employee.role,
+      locationId: emp.employee.locationId || undefined,
+      hireDate: emp.employee.hireDate ? new Date(emp.employee.hireDate).toISOString().split('T')[0] : undefined,
+    });
+  };
+
+  const filteredEmployees = employees?.filter((emp) => {
+    const matchesSearch = 
+      emp.employee.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      emp.employee.lastName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      emp.employee.email?.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesLocation = filterLocation === "all" || 
+      (emp.employee.locationId?.toString() === filterLocation);
+    
+    const matchesRole = filterRole === "all" || emp.employee.role === filterRole;
+    
+    return matchesSearch && matchesLocation && matchesRole;
+  });
+
+  if (isLoading) {
+    return (
+      <div className="p-8 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-8 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Gestion des Employés</h1>
+          <p className="text-muted-foreground">
+            Gérez le personnel de vos pharmacies CMPS
+          </p>
+        </div>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Nouvel Employé
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-2xl">
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Créer un nouvel employé</DialogTitle>
+                <DialogDescription>
+                  Ajoutez un nouveau membre du personnel à votre équipe
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="firstName">Prénom *</Label>
+                    <Input
+                      id="firstName"
+                      value={formData.firstName}
+                      onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="lastName">Nom *</Label>
+                    <Input
+                      id="lastName"
+                      value={formData.lastName}
+                      onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    value={formData.email}
+                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="phone">Téléphone</Label>
+                  <Input
+                    id="phone"
+                    value={formData.phone}
+                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="role">Rôle *</Label>
+                    <Select
+                      value={formData.role}
+                      onValueChange={(value: any) => setFormData({ ...formData, role: value })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="owner">Propriétaire</SelectItem>
+                        <SelectItem value="responsible_pharmacist">Pharmacien Responsable</SelectItem>
+                        <SelectItem value="assistant">Assistant</SelectItem>
+                        <SelectItem value="staff">Personnel</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="locationId">Emplacement</Label>
+                    <Select
+                      value={formData.locationId?.toString() || "none"}
+                      onValueChange={(value) => 
+                        setFormData({ ...formData, locationId: value === "none" ? undefined : parseInt(value) })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Aucun</SelectItem>
+                        {locations?.map((loc) => (
+                          <SelectItem key={loc.id} value={loc.id.toString()}>
+                            {loc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="hireDate">Date d'embauche</Label>
+                  <Input
+                    id="hireDate"
+                    type="date"
+                    value={formData.hireDate || ""}
+                    onChange={(e) => setFormData({ ...formData, hireDate: e.target.value })}
+                  />
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={createMutation.isPending}>
+                  {createMutation.isPending ? "Création..." : "Créer"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Filtres et Recherche</CardTitle>
+          <CardDescription>Filtrez et recherchez des employés</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-3">
+            <div className="space-y-2">
+              <Label htmlFor="search">Rechercher</Label>
+              <div className="relative">
+                <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  id="search"
+                  placeholder="Nom, email..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-8"
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterLocation">Emplacement</Label>
+              <Select value={filterLocation} onValueChange={setFilterLocation}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les emplacements</SelectItem>
+                  {locations?.map((loc) => (
+                    <SelectItem key={loc.id} value={loc.id.toString()}>
+                      {loc.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="filterRole">Rôle</Label>
+              <Select value={filterRole} onValueChange={setFilterRole}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Tous les rôles</SelectItem>
+                  <SelectItem value="owner">Propriétaire</SelectItem>
+                  <SelectItem value="responsible_pharmacist">Pharmacien Responsable</SelectItem>
+                  <SelectItem value="assistant">Assistant</SelectItem>
+                  <SelectItem value="staff">Personnel</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Liste des Employés ({filteredEmployees?.length || 0})</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Nom</TableHead>
+                <TableHead>Email</TableHead>
+                <TableHead>Téléphone</TableHead>
+                <TableHead>Rôle</TableHead>
+                <TableHead>Emplacement</TableHead>
+                <TableHead>Statut</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {filteredEmployees && filteredEmployees.length > 0 ? (
+                filteredEmployees.map((emp) => (
+                  <TableRow key={emp.employee.id}>
+                    <TableCell className="font-medium">
+                      {emp.employee.firstName} {emp.employee.lastName}
+                    </TableCell>
+                    <TableCell>{emp.employee.email || "-"}</TableCell>
+                    <TableCell>{emp.employee.phone || "-"}</TableCell>
+                    <TableCell>
+                      <Badge className={roleColors[emp.employee.role]}>
+                        {roleLabels[emp.employee.role]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{emp.location?.name || "-"}</TableCell>
+                    <TableCell>
+                      {emp.employee.isActive ? (
+                        <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                          <UserCheck className="mr-1 h-3 w-3" />
+                          Actif
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200">
+                          <UserX className="mr-1 h-3 w-3" />
+                          Inactif
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Dialog
+                        open={editingEmployee?.employee.id === emp.employee.id}
+                        onOpenChange={(open) => {
+                          if (!open) {
+                            setEditingEmployee(null);
+                            resetForm();
+                          }
+                        }}
+                      >
+                        <DialogTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => openEditDialog(emp)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        </DialogTrigger>
+                        <DialogContent className="max-w-2xl">
+                          <form onSubmit={handleSubmit}>
+                            <DialogHeader>
+                              <DialogTitle>Modifier l'employé</DialogTitle>
+                              <DialogDescription>
+                                Mettez à jour les informations de l'employé
+                              </DialogDescription>
+                            </DialogHeader>
+                            <div className="grid gap-4 py-4">
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-firstName">Prénom *</Label>
+                                  <Input
+                                    id="edit-firstName"
+                                    value={formData.firstName}
+                                    onChange={(e) => setFormData({ ...formData, firstName: e.target.value })}
+                                    required
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-lastName">Nom *</Label>
+                                  <Input
+                                    id="edit-lastName"
+                                    value={formData.lastName}
+                                    onChange={(e) => setFormData({ ...formData, lastName: e.target.value })}
+                                    required
+                                  />
+                                </div>
+                              </div>
+                              <div className="space-y-2">
+                                <Label htmlFor="edit-email">Email</Label>
+                                <Input
+                                  id="edit-email"
+                                  type="email"
+                                  value={formData.email}
+                                  onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <Label htmlFor="edit-phone">Téléphone</Label>
+                                <Input
+                                  id="edit-phone"
+                                  value={formData.phone}
+                                  onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
+                                />
+                              </div>
+                              <div className="grid grid-cols-2 gap-4">
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-role">Rôle *</Label>
+                                  <Select
+                                    value={formData.role}
+                                    onValueChange={(value: any) => setFormData({ ...formData, role: value })}
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="owner">Propriétaire</SelectItem>
+                                      <SelectItem value="responsible_pharmacist">Pharmacien Responsable</SelectItem>
+                                      <SelectItem value="assistant">Assistant</SelectItem>
+                                      <SelectItem value="staff">Personnel</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                                <div className="space-y-2">
+                                  <Label htmlFor="edit-locationId">Emplacement</Label>
+                                  <Select
+                                    value={formData.locationId?.toString() || "none"}
+                                    onValueChange={(value) => 
+                                      setFormData({ ...formData, locationId: value === "none" ? undefined : parseInt(value) })
+                                    }
+                                  >
+                                    <SelectTrigger>
+                                      <SelectValue placeholder="Sélectionner..." />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="none">Aucun</SelectItem>
+                                      {locations?.map((loc) => (
+                                        <SelectItem key={loc.id} value={loc.id.toString()}>
+                                          {loc.name}
+                                        </SelectItem>
+                                      ))}
+                                    </SelectContent>
+                                  </Select>
+                                </div>
+                              </div>
+                              <div className="space-y-2">
+                                <Label htmlFor="edit-hireDate">Date d'embauche</Label>
+                                <Input
+                                  id="edit-hireDate"
+                                  type="date"
+                                  value={formData.hireDate || ""}
+                                  onChange={(e) => setFormData({ ...formData, hireDate: e.target.value })}
+                                />
+                              </div>
+                            </div>
+                            <DialogFooter>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                onClick={() => {
+                                  setEditingEmployee(null);
+                                  resetForm();
+                                }}
+                              >
+                                Annuler
+                              </Button>
+                              <Button type="submit" disabled={updateMutation.isPending}>
+                                {updateMutation.isPending ? "Mise à jour..." : "Mettre à jour"}
+                              </Button>
+                            </DialogFooter>
+                          </form>
+                        </DialogContent>
+                      </Dialog>
+                    </TableCell>
+                  </TableRow>
+                ))
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    Aucun employé trouvé
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

@@ -1,0 +1,1 @@
+ALTER TABLE `suppliers` ADD `paymentTerms` varchar(255);

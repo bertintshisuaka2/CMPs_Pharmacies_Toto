@@ -1,0 +1,490 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Plus, ShoppingBag, Trash2, CreditCard, Banknote, Smartphone, DollarSign } from "lucide-react";
+import { toast } from "sonner";
+import { Skeleton } from "@/components/ui/skeleton";
+import { format } from "date-fns";
+
+type SaleItem = {
+  productId: number;
+  quantity: number;
+  unitPrice: string;
+};
+
+type SaleFormData = {
+  locationId: number;
+  customerName?: string;
+  customerPhone?: string;
+  paymentMethod: "cash" | "card" | "mobile_money";
+  items: SaleItem[];
+};
+
+export default function Sales() {
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [formData, setFormData] = useState<SaleFormData>({
+    locationId: 0,
+    customerName: "",
+    customerPhone: "",
+    paymentMethod: "cash",
+    items: [],
+  });
+  const [currentItem, setCurrentItem] = useState<SaleItem>({
+    productId: 0,
+    quantity: 1,
+    unitPrice: "0.00",
+  });
+
+  const utils = trpc.useUtils();
+  const { data: sales, isLoading } = trpc.sales.list.useQuery();
+  const { data: locations } = trpc.locations.list.useQuery();
+  const { data: products } = trpc.products.list.useQuery();
+  const { data: inventory } = trpc.inventory.list.useQuery();
+
+  const createMutation = trpc.sales.create.useMutation({
+    onSuccess: () => {
+      toast.success("Vente enregistrée avec succès");
+      utils.sales.list.invalidate();
+      utils.inventory.list.invalidate();
+      utils.dashboard.stats.invalidate();
+      setIsCreateOpen(false);
+      resetForm();
+    },
+    onError: (error) => {
+      toast.error("Erreur lors de l'enregistrement: " + error.message);
+    },
+  });
+
+  const resetForm = () => {
+    setFormData({
+      locationId: 0,
+      customerName: "",
+      customerPhone: "",
+      paymentMethod: "cash",
+      items: [],
+    });
+    setCurrentItem({
+      productId: 0,
+      quantity: 1,
+      unitPrice: "0.00",
+    });
+  };
+
+  const getAvailableStock = (productId: number, locationId: number): number => {
+    if (!inventory || locationId === 0) return 0;
+    
+    const productInventory = inventory.filter(
+      (inv) => inv.inventory.productId === productId && inv.inventory.locationId === locationId
+    );
+    
+    return productInventory.reduce((sum, inv) => sum + inv.inventory.quantity, 0);
+  };
+
+  const addItem = () => {
+    if (currentItem.productId === 0 || currentItem.quantity <= 0) {
+      toast.error("Veuillez sélectionner un produit et une quantité valide");
+      return;
+    }
+
+    if (formData.locationId === 0) {
+      toast.error("Veuillez d'abord sélectionner un emplacement");
+      return;
+    }
+
+    const availableStock = getAvailableStock(currentItem.productId, formData.locationId);
+    if (currentItem.quantity > availableStock) {
+      toast.error(`Stock insuffisant. Disponible: ${availableStock} unités`);
+      return;
+    }
+
+    setFormData({
+      ...formData,
+      items: [...formData.items, { ...currentItem }],
+    });
+    setCurrentItem({
+      productId: 0,
+      quantity: 1,
+      unitPrice: "0.00",
+    });
+    toast.success("Article ajouté");
+  };
+
+  const removeItem = (index: number) => {
+    setFormData({
+      ...formData,
+      items: formData.items.filter((_, i) => i !== index),
+    });
+    toast.success("Article retiré");
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (formData.items.length === 0) {
+      toast.error("Veuillez ajouter au moins un article");
+      return;
+    }
+    if (formData.locationId === 0) {
+      toast.error("Veuillez sélectionner un emplacement");
+      return;
+    }
+    // Add saleNumber before submitting
+    const saleNumber = `VT-${Date.now()}`;
+    createMutation.mutate({ ...formData, saleNumber });
+  };
+
+  const calculateTotal = (items: SaleItem[]) => {
+    return items.reduce((sum, item) => sum + (parseFloat(item.unitPrice) * item.quantity), 0).toFixed(2);
+  };
+
+  const getPaymentMethodBadge = (method: string) => {
+    switch (method) {
+      case "cash":
+        return (
+          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+            <Banknote className="mr-1 h-3 w-3" />
+            Espèces
+          </Badge>
+        );
+      case "card":
+        return (
+          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+            <CreditCard className="mr-1 h-3 w-3" />
+            Carte
+          </Badge>
+        );
+      case "mobile_money":
+        return (
+          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+            <Smartphone className="mr-1 h-3 w-3" />
+            Mobile Money
+          </Badge>
+        );
+      default:
+        return null;
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="p-8 space-y-6">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-96 w-full" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="p-8 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">Ventes</h1>
+          <p className="text-muted-foreground">
+            Enregistrez les ventes et suivez les transactions
+          </p>
+        </div>
+        <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+          <DialogTrigger asChild>
+            <Button onClick={resetForm}>
+              <Plus className="mr-2 h-4 w-4" />
+              Nouvelle Vente
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <form onSubmit={handleSubmit}>
+              <DialogHeader>
+                <DialogTitle>Enregistrer une vente</DialogTitle>
+                <DialogDescription>
+                  Point de vente - Ajoutez les articles vendus
+                </DialogDescription>
+              </DialogHeader>
+              <div className="grid gap-4 py-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="locationId">Emplacement *</Label>
+                    <Select
+                      value={formData.locationId > 0 ? formData.locationId.toString() : ""}
+                      onValueChange={(value) => {
+                        setFormData({ ...formData, locationId: parseInt(value), items: [] });
+                        setCurrentItem({ productId: 0, quantity: 1, unitPrice: "0.00" });
+                      }}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Sélectionner un emplacement..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {locations?.map((loc) => (
+                          <SelectItem key={loc.id} value={loc.id.toString()}>
+                            {loc.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="paymentMethod">Mode de paiement *</Label>
+                    <Select
+                      value={formData.paymentMethod}
+                      onValueChange={(value: "cash" | "card" | "mobile_money") => 
+                        setFormData({ ...formData, paymentMethod: value })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="cash">Espèces</SelectItem>
+                        <SelectItem value="card">Carte bancaire</SelectItem>
+                        <SelectItem value="mobile_money">Mobile Money</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="customerName">Nom du client (optionnel)</Label>
+                    <Input
+                      id="customerName"
+                      value={formData.customerName}
+                      onChange={(e) => setFormData({ ...formData, customerName: e.target.value })}
+                      placeholder="Nom complet..."
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="customerPhone">Téléphone du client (optionnel)</Label>
+                    <Input
+                      id="customerPhone"
+                      value={formData.customerPhone}
+                      onChange={(e) => setFormData({ ...formData, customerPhone: e.target.value })}
+                      placeholder="+243 ..."
+                    />
+                  </div>
+                </div>
+
+                <div className="border-t pt-4 mt-4">
+                  <h3 className="text-lg font-semibold mb-4">Articles vendus</h3>
+                  <div className="grid grid-cols-12 gap-2 mb-4">
+                    <div className="col-span-5">
+                      <Label htmlFor="productId">Produit</Label>
+                      <Select
+                        value={currentItem.productId > 0 ? currentItem.productId.toString() : ""}
+                        onValueChange={(value) => {
+                          const productId = parseInt(value);
+                          const product = products?.find(p => p.product.id === productId);
+                          const availableStock = getAvailableStock(productId, formData.locationId);
+                          
+                          setCurrentItem({
+                            ...currentItem,
+                            productId,
+                            unitPrice: product?.product.unitPrice || "0.00",
+                          });
+                        }}
+                        disabled={formData.locationId === 0}
+                      >
+                        <SelectTrigger>
+                          <SelectValue placeholder="Sélectionner..." />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {products?.map((prod) => {
+                            const stock = getAvailableStock(prod.product.id, formData.locationId);
+                            return (
+                              <SelectItem 
+                                key={prod.product.id} 
+                                value={prod.product.id.toString()}
+                                disabled={stock === 0}
+                              >
+                                {prod.product.name} ({prod.product.sku}) - Stock: {stock}
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="col-span-2">
+                      <Label htmlFor="quantity">Quantité</Label>
+                      <Input
+                        id="quantity"
+                        type="number"
+                        min="1"
+                        value={currentItem.quantity}
+                        onChange={(e) => setCurrentItem({ ...currentItem, quantity: parseInt(e.target.value) || 1 })}
+                      />
+                    </div>
+                    <div className="col-span-3">
+                      <Label htmlFor="unitPrice">Prix unitaire</Label>
+                      <Input
+                        id="unitPrice"
+                        type="text"
+                        value={currentItem.unitPrice}
+                        onChange={(e) => setCurrentItem({ ...currentItem, unitPrice: e.target.value })}
+                      />
+                    </div>
+                    <div className="col-span-2 flex items-end">
+                      <Button type="button" onClick={addItem} className="w-full">
+                        <Plus className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+
+                  {formData.items.length > 0 && (
+                    <div className="border rounded-lg p-4">
+                      <Table>
+                        <TableHeader>
+                          <TableRow>
+                            <TableHead>Produit</TableHead>
+                            <TableHead>Quantité</TableHead>
+                            <TableHead>Prix unitaire</TableHead>
+                            <TableHead>Total</TableHead>
+                            <TableHead></TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {formData.items.map((item, index) => {
+                            const product = products?.find(p => p.product.id === item.productId);
+                            return (
+                              <TableRow key={index}>
+                                <TableCell>{product?.product.name || "-"}</TableCell>
+                                <TableCell>{item.quantity}</TableCell>
+                                <TableCell>{item.unitPrice} USD</TableCell>
+                                <TableCell className="font-semibold">
+                                  {(parseFloat(item.unitPrice) * item.quantity).toFixed(2)} USD
+                                </TableCell>
+                                <TableCell>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => removeItem(index)}
+                                  >
+                                    <Trash2 className="h-4 w-4 text-red-600" />
+                                  </Button>
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                          <TableRow>
+                            <TableCell colSpan={3} className="text-right font-semibold">
+                              Total de la vente:
+                            </TableCell>
+                            <TableCell className="font-bold text-lg">
+                              {calculateTotal(formData.items)} USD
+                            </TableCell>
+                            <TableCell></TableCell>
+                          </TableRow>
+                        </TableBody>
+                      </Table>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <DialogFooter>
+                <Button type="button" variant="outline" onClick={() => setIsCreateOpen(false)}>
+                  Annuler
+                </Button>
+                <Button type="submit" disabled={createMutation.isPending || formData.items.length === 0}>
+                  {createMutation.isPending ? "Enregistrement..." : "Enregistrer la vente"}
+                </Button>
+              </DialogFooter>
+            </form>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Historique des ventes ({sales?.length || 0})</CardTitle>
+          <CardDescription>Toutes les transactions enregistrées</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>N° Vente</TableHead>
+                <TableHead>Date</TableHead>
+                <TableHead>Emplacement</TableHead>
+                <TableHead>Client</TableHead>
+                <TableHead>Paiement</TableHead>
+                <TableHead>Articles</TableHead>
+                <TableHead>Total</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {sales && sales.length > 0 ? (
+                sales.map((sale) => {
+                  const location = locations?.find(l => l.id === sale.sale.locationId);
+                  
+                  return (
+                    <TableRow key={sale.sale.id}>
+                      <TableCell className="font-mono">
+                        VT-{sale.sale.id.toString().padStart(5, '0')}
+                      </TableCell>
+                      <TableCell>
+                        {sale.sale.saleDate ? format(new Date(sale.sale.saleDate), "dd/MM/yyyy HH:mm") : "-"}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">
+                          {location?.name || "-"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {sale.sale.customerName || <span className="text-muted-foreground">Client anonyme</span>}
+                      </TableCell>
+                      <TableCell>
+                        {getPaymentMethodBadge(sale.sale.paymentMethod)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">
+                          <ShoppingBag className="mr-1 h-3 w-3" />
+                          {sale.sale.totalAmount} USD
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="font-semibold">
+                        <div className="flex items-center">
+                          <DollarSign className="h-4 w-4 mr-1 text-green-600" />
+                          {sale.sale.totalAmount} USD
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              ) : (
+                <TableRow>
+                  <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    Aucune vente enregistrée
+                  </TableCell>
+                </TableRow>
+              )}
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

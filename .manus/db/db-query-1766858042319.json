@@ -1,0 +1,24 @@
+{
+  "query": "SELECT * FROM settings WHERE `key` IN ('main_pin', 'doc_pin')",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 1bm1SSQvxoeV96i.e0ce75d5b247 --database FfSXUTcCPTtmZNaGPfqG6W --execute SELECT * FROM settings WHERE `key` IN ('main_pin', 'doc_pin')",
+  "rows": [
+    {
+      "id": "1",
+      "key": "main_pin",
+      "value": "0222",
+      "description": "Main system access PIN",
+      "updatedAt": "2025-12-26 22:34:49"
+    },
+    {
+      "id": "2",
+      "key": "doc_pin",
+      "value": "0222",
+      "description": "Documentation access PIN",
+      "updatedAt": "2025-12-26 20:59:19"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tkey\tvalue\tdescription\tupdatedAt\n1\tmain_pin\t0222\tMain system access PIN\t2025-12-26 22:34:49\n2\tdoc_pin\t0222\tDocumentation access PIN\t2025-12-26 20:59:19\n",
+  "stderr": "",
+  "execution_time_ms": 74
+}
